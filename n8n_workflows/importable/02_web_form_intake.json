@@ -1,0 +1,695 @@
+{
+  "name": "Intake: Web Form Lead",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "leads/web-form",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "15a7591b-2b21-4e0a-bd82-2c09d8ec108b",
+      "name": "Webhook - Web Form Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b9f9616f-f6b3-4bb2-98ff-ea6913d9091c",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "e97f65b4-64db-4964-b6aa-03c34917a8e0",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "635d5d42-b7b9-45cb-ace5-27c9de31294a",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "71c28369-782f-4351-b637-e91f42960b39",
+              "name": "YCLOUD_API_KEY",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "648804e9-c22a-448e-b8aa-e2523d9100f5",
+              "name": "YCLOUD_WHATSAPP_FROM",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "329a7ce0-4240-4cdf-852a-3b92a63e2f90",
+              "name": "WEB_FORM_TEMPLATE_NAME",
+              "value": "lead_reply_invite",
+              "type": "string"
+            },
+            {
+              "id": "1b494fad-f042-4da6-a707-2bb6caaf4ff6",
+              "name": "WEB_FORM_TEMPLATE_LANGUAGE",
+              "value": "en",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "7687fddc-767d-4450-85da-6ed14a752459",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || input;\nconst phone = String(body.phone || body.mobile || body.whatsapp || \"\").replace(/[^0-9]/g, \"\");\nconst tenantId = body.tenant_id || input.query?.tenant_id || \"default_tenant\";\nconst receivedAt = body.submitted_at || new Date().toISOString();\nreturn [{ json: {\n  tenant_id: tenantId,\n  provider: body.provider || \"web_form\",\n  provider_event_id: body.id || body.submission_id || `webform:${Date.now()}`,\n  phone,\n  email: body.email || null,\n  lead_name: body.name || body.full_name || null,\n  source: body.source || \"web_form\",\n  campaign: body.campaign || null,\n  requirement: body.requirement || body.message || body.interest || \"\",\n  received_at: receivedAt,\n  raw_payload: body\n}}];\n"
+      },
+      "id": "13097ca6-59a1-4bf7-b4bc-9b2b39d0aed0",
+      "name": "Normalize Web Form",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Web Form\").first().json;\nreturn [{ json: {\n  provider: \"web_form\",\n  tenant_id: x.tenant_id,\n  signature_valid: null,\n  idempotency_key: `${x.provider}:${x.provider_event_id}`,\n  raw_payload: x.raw_payload,\n  received_at: new Date().toISOString(),\n  status: \"received\"\n}}];\n"
+      },
+      "id": "7e08bf6a-c97f-4171-9b10-846f0abe3375",
+      "name": "Prepare Webhook Delivery Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "webhook_deliveries",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "7ab873df-bade-48da-b1c0-456531015a84",
+      "name": "Create Webhook Delivery",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -280
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Web Form\").first().json;\nreturn [{ json: {\n  tenant_id: x.tenant_id,\n  name: x.lead_name,\n  phone: x.phone,\n  email: x.email || null,\n  source: x.source || \"web_form\",\n  campaign: x.campaign || null,\n  status: x.opt_out_detected ? \"Opt Out\" : \"New\",\n  score: 0,\n  opt_out: Boolean(x.opt_out_detected),\n  last_activity_at: x.received_at,\n  last_inbound_message_at: x.received_at,\n  whatsapp_window_expires_at: x.whatsapp_window_expires_at || null,\n  whatsapp_window_status: x.whatsapp_window_expires_at ? \"open\" : \"closed\",\n  ai_paused: false,\n  created_at: new Date().toISOString(),\n  updated_at: new Date().toISOString()\n}}];\n"
+      },
+      "id": "8b29361d-eb31-4bc2-9b19-b641290f4a03",
+      "name": "Prepare Lead Create Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "leads",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "a03181e4-35d2-448a-a7a9-91da1cb4fab4",
+      "name": "Try Create Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Web Form\").first().json;\nreturn [{ json: {\n  name: x.lead_name || undefined,\n  email: x.email || undefined,\n  campaign: x.campaign || undefined,\n  status: 'Needs Follow Up',\n  opt_out: Boolean(x.opt_out_detected),\n  last_activity_at: x.received_at || new Date().toISOString(),\n  last_inbound_message_at: x.received_at || new Date().toISOString(),\n  whatsapp_window_expires_at: x.whatsapp_window_expires_at || undefined,\n  whatsapp_window_status: x.whatsapp_window_expires_at ? \"open\" : undefined,\n  updated_at: new Date().toISOString()\n}}];\n"
+      },
+      "id": "0eb9b56a-67a3-4ecb-a310-9753019ffebe",
+      "name": "Prepare Lead Update Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "leads",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Normalize Web Form').first().json.tenant_id + '&phone=eq.' + encodeURIComponent($('Normalize Web Form').first().json.phone) }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "042f84b4-6758-466e-9f1b-0ebe0f1890d6",
+      "name": "Update Lead By Phone",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "updated_at.desc",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Normalize Web Form').first().json.tenant_id + '&phone=eq.' + encodeURIComponent($('Normalize Web Form').first().json.phone) }}"
+      },
+      "id": "6671a385-2d83-49a4-bbe3-3058aa05c9b3",
+      "name": "Load Lead By Phone",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Web Form\").first().json;\nconst lead = $input.first().json;\nconst createdLead = $(\"Try Create Lead\").first().json || {};\nconst leadId = lead?.id || createdLead?.id || null;\nif (!leadId) {\n  throw new Error(\"Could not resolve lead UUID after create/update/load by phone\");\n}\nreturn [{ json: {\n  ...x,\n  lead_id: leadId,\n  lead,\n  memory_row: {\n    tenant_id: x.tenant_id,\n    lead_id: leadId,\n    industry: \"multi_vertical\",\n    structured_json: { requirement: x.requirement, source: x.source, campaign: x.campaign },\n    summary: x.requirement ? `New web lead. Requirement: ${x.requirement}` : \"New web lead awaiting WhatsApp reply.\",\n    next_best_action: \"Invite the lead to reply on WhatsApp to open the service window.\",\n    confidence: 0.55,\n    updated_by: \"workflow\",\n    updated_at: new Date().toISOString()\n  },\n  event_record: {\n    tenant_id: x.tenant_id,\n    lead_id: leadId,\n    event_type: \"lead.web_form.received\",\n    provider: x.provider,\n    provider_event_id: x.provider_event_id,\n    payload: x.raw_payload,\n    occurred_at: x.received_at,\n    processed_at: new Date().toISOString(),\n    status: \"processed\"\n  },\n  follow_up_task: {\n    tenant_id: x.tenant_id,\n    lead_id: leadId,\n    task_type: \"await_whatsapp_reply\",\n    status: \"open\",\n    due_at: new Date(Date.now() + 20 * 60 * 1000).toISOString(),\n    attempt_count: 0,\n    payload: { reason: \"web_form_no_whatsapp_window\", requirement: x.requirement },\n    created_at: new Date().toISOString(),\n    updated_at: new Date().toISOString()\n  }\n}}];\n"
+      },
+      "id": "12a5a4c2-41a1-4a56-b761-ffa2f9ac5456",
+      "name": "Build Web Form Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Web Form Context').first().json.memory_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "5552c385-66c7-44fa-889b-a66b3d47f005",
+      "name": "Prepare Memory Create Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "lead_memory",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "3bdc8a13-d948-4a2d-b2fe-3b8ed4318d1c",
+      "name": "Try Create Initial Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        -280
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Web Form Context').first().json.memory_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "737a59ab-6c69-4e22-b015-65f57aec7c0b",
+      "name": "Prepare Memory Update Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2840,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "lead_memory",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Build Web Form Context').first().json.tenant_id + '&lead_id=eq.' + $('Build Web Form Context').first().json.lead_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "916928e7-aff8-4c08-a3f7-688bc4acab51",
+      "name": "Update Initial Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3100,
+        -280
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Web Form Context').first().json.event_record;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "06c38f06-49a3-41c3-8085-6bff70c2c377",
+      "name": "Prepare Lead Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "045d6515-250c-495f-8f58-1c35e5e6f86b",
+      "name": "Create Lead Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ycloud.com/v2/whatsapp/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $('Set Config').first().json.YCLOUD_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { from: $('Set Config').first().json.YCLOUD_WHATSAPP_FROM, to: $('Build Web Form Context').first().json.phone, type: 'template', template: { name: $('Set Config').first().json.WEB_FORM_TEMPLATE_NAME, language: { code: $('Set Config').first().json.WEB_FORM_TEMPLATE_LANGUAGE } } } }}"
+      },
+      "id": "d9b62b32-3cfa-4a26-8a73-ea78a7ddbffe",
+      "name": "Send Reply Invite Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Web Form Context').first().json.follow_up_task;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "a8c7cb0b-e01d-423f-a9a3-6d0b478fd7e2",
+      "name": "Prepare Await Reply Task Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2580,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "follow_up_tasks",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "72d2431d-cbf7-433e-8def-dba649988a9a",
+      "name": "Create Await Reply Task",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2840,
+        260
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, lead_id: $('Build Web Form Context').first().json.lead_id, status: 'received' } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "28451daf-7cbf-4a6e-a9f0-83bea475cfca",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3100,
+        260
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Web Form Lead": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Web Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Web Form": {
+      "main": [
+        [
+          {
+            "node": "Prepare Webhook Delivery Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Lead Create Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Webhook Delivery Row": {
+      "main": [
+        [
+          {
+            "node": "Create Webhook Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Create Row": {
+      "main": [
+        [
+          {
+            "node": "Try Create Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try Create Lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare Lead Update Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Update Row": {
+      "main": [
+        [
+          {
+            "node": "Update Lead By Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead By Phone": {
+      "main": [
+        [
+          {
+            "node": "Load Lead By Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Lead By Phone": {
+      "main": [
+        [
+          {
+            "node": "Build Web Form Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Web Form Context": {
+      "main": [
+        [
+          {
+            "node": "Prepare Memory Create Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Lead Event Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Reply Invite Template",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Await Reply Task Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Memory Create Row": {
+      "main": [
+        [
+          {
+            "node": "Try Create Initial Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try Create Initial Memory": {
+      "main": [
+        [
+          {
+            "node": "Prepare Memory Update Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Memory Update Row": {
+      "main": [
+        [
+          {
+            "node": "Update Initial Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Lead Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Await Reply Task Row": {
+      "main": [
+        [
+          {
+            "node": "Create Await Reply Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Await Reply Task": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "d486f0a0-9422-406f-86ca-3689dc1504fb",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Receives web form leads, stores them with native Supabase nodes, sends the WhatsApp template invitation, and schedules no-reply handling."
+  },
+  "tags": []
+}

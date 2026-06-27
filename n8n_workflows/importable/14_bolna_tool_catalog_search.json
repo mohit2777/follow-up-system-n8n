@@ -1,0 +1,431 @@
+{
+  "name": "Voice Tool: Search Catalog For Call",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "bolna/tools/catalog-search",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "5971bff5-2878-4f8e-bd34-f7ec0b5d84f6",
+      "name": "Webhook - Bolna Catalog Tool",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a693c687-887d-48ab-9862-8b4d3abd5c24",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "7ee2f244-d061-492c-91fd-3427d2631381",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "775a8079-a1e9-4ee8-95b6-ba6b6294cd67",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "a0f8742c-7d10-435a-abc6-2cf16c797a4b",
+              "name": "BOLNA_TOOL_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "9784e377-4315-4e22-9d72-39e6bf103d3b",
+              "name": "DEFAULT_CATALOG_LIMIT",
+              "value": 3,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c1d0eaac-7418-4e65-adee-7a60e6d4c639",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || input;\nconst headers = input.headers || {};\nconst config = $(\"Set Config\").first().json;\nconst suppliedToken = headers[\"x-internal-token\"] || headers[\"X-Internal-Token\"] || headers.authorization?.replace(/^Bearer\\s+/i, \"\") || body.internal_token || \"\";\nconst expectedToken = String(config.BOLNA_TOOL_TOKEN || config.INTERNAL_WORKFLOW_TOKEN || \"\").trim();\nconst enforceToken = expectedToken && ![\"replace_me\", \"replace_me_optional\"].includes(expectedToken);\nconst userData = body.user_data || body.userData || body.metadata?.user_data || {};\nconst params = body.parameters || body.arguments || body;\nconst tenantId = params.tenant_id || body.tenant_id || userData.tenant_id || \"default_tenant\";\nconst leadId = params.lead_id || body.lead_id || userData.lead_id || null;\nconst limit = Math.max(1, Math.min(Number(params.limit || config.DEFAULT_CATALOG_LIMIT || 3), 5));\nconst query = params.query || params.search_query || params.requirement || \"\";\nreturn [{ json: {\n  authorized: !enforceToken || suppliedToken === expectedToken,\n  tenant_id: tenantId,\n  lead_id: leadId,\n  query,\n  location: params.location || \"\",\n  budget: params.budget || \"\",\n  bhk: params.bhk || params.property_type || \"\",\n  purpose: params.purpose || \"\",\n  timeline: params.timeline || \"\",\n  call_sid: params.call_sid || body.call_sid || userData.call_sid || \"\",\n  execution_id: params.execution_id || body.execution_id || userData.execution_id || \"\",\n  limit,\n  raw_payload: body\n}}];\n"
+      },
+      "id": "0f0ad394-a9f3-4a09-ba15-fce5c819ef2f",
+      "name": "Normalize Voice Catalog Tool Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8467b9dd-b2b0-4ab1-b3f9-b5496f19a53a",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ab173423-6629-49de-b071-dad59d2af4f5",
+      "name": "Authorized Voice Catalog Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: 'unauthorized' } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "7b2d2f55-8948-4603-b68f-2174d2112982",
+      "name": "Respond Unauthorized Catalog Tool",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Normalize Voice Catalog Tool Request').first().json.lead_id }}"
+      },
+      "id": "92466e73-c30f-4373-b963-a5df4b35c85c",
+      "name": "Load Voice Tool Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "lead_memory",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'lead_id=eq.' + $('Normalize Voice Catalog Tool Request').first().json.lead_id }}"
+      },
+      "id": "23c209ca-4e4f-4d7b-8297-8c49ac72d0e1",
+      "name": "Load Voice Tool Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "catalog_items",
+        "returnAll": false,
+        "limit": 100,
+        "orderBy": "priority.desc",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Normalize Voice Catalog Tool Request').first().json.tenant_id + '&active=eq.true' }}"
+      },
+      "id": "bee4c813-e0f8-4d6e-8a5e-c7d4b659fd5e",
+      "name": "Load Voice Catalog Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst req = $(\"Normalize Voice Catalog Tool Request\").first().json;\nconst lead = $(\"Load Voice Tool Lead\").first().json || {};\nconst memory = $(\"Load Voice Tool Memory\").first().json || {};\nconst items = $(\"Load Voice Catalog Items\").all().map(i => i.json).filter(i => i && i.id);\nconst requirementText = [\n  req.query,\n  req.location,\n  req.budget,\n  req.bhk,\n  req.purpose,\n  req.timeline,\n  memory.summary,\n  JSON.stringify(memory.structured_json || {})\n].filter(Boolean).join(\" \").toLowerCase();\nconst words = Array.from(new Set(requirementText.split(/\\W+/).filter(w => w.length > 2)));\nconst ranked = items.map(item => {\n  const haystack = JSON.stringify(item).toLowerCase();\n  let score = Number(item.priority || 0);\n  for (const word of words) if (haystack.includes(word)) score += 2;\n  if (req.location && String(item.location || \"\").toLowerCase().includes(String(req.location).toLowerCase())) score += 8;\n  if (req.bhk && haystack.includes(String(req.bhk).toLowerCase())) score += 4;\n  return { ...item, voice_match_score: score };\n}).sort((a, b) => b.voice_match_score - a.voice_match_score).slice(0, req.limit || 3);\nconst recommendations = ranked.map((item, index) => ({\n  rank: index + 1,\n  catalog_item_id: item.id,\n  name: item.name,\n  item_type: item.item_type,\n  location: item.location || \"\",\n  price_label: item.price_text || \"\",\n  short_description: item.description || \"\",\n  attributes: item.attributes || {},\n  fit_reason: item.location\n    ? `${item.name} matches the lead context around ${item.location}.`\n    : `${item.name} matches the lead context from the catalog.`,\n  site_visit_pitch: item.location\n    ? `You can offer a site visit for ${item.name} at ${item.location}.`\n    : `You can offer a site visit or appointment for ${item.name}.`\n}));\nconst suggestedScript = recommendations.length\n  ? `I found ${recommendations.length} relevant option${recommendations.length > 1 ? \"s\" : \"\"}. Lead with ${recommendations[0].name}${recommendations[0].location ? \" in \" + recommendations[0].location : \"\"} and ask if they can visit this weekend.`\n  : \"No active catalog match was found. Ask one more qualifier and offer a human consultant for exact options.\";\nconst response = {\n  ok: true,\n  tenant_id: req.tenant_id,\n  lead_id: req.lead_id,\n  query: {\n    text: req.query,\n    location: req.location,\n    budget: req.budget,\n    bhk: req.bhk,\n    purpose: req.purpose,\n    timeline: req.timeline\n  },\n  lead_context: {\n    name: lead.name || \"\",\n    status: lead.status || \"\",\n    summary: memory.summary || \"\"\n  },\n  recommendations,\n  suggested_script: suggestedScript,\n  safety_note: \"Use only these catalog facts. Do not invent price, availability, discount, legal, loan, or possession details.\"\n};\nreturn [{ json: {\n  ...response,\n  event_row: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    event_type: \"voice.catalog.search\",\n    provider: \"bolna\",\n    provider_event_id: req.execution_id || req.call_sid || `bolna-tool:${Date.now()}`,\n    payload: response,\n    occurred_at: new Date().toISOString(),\n    processed_at: new Date().toISOString(),\n    status: \"processed\"\n  }\n}}];\n"
+      },
+      "id": "73f85ef3-ef60-42e2-8349-739b074bbfac",
+      "name": "Build Voice Catalog Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Voice Catalog Response').first().json.event_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "5bcd94f1-2b53-4325-9ec4-7a2c9f92ab02",
+      "name": "Prepare Voice Catalog Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "371f87a5-5414-45d0-b59d-76eafca32d61",
+      "name": "Create Voice Catalog Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        -260
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: $('Build Voice Catalog Response').first().json.ok, tenant_id: $('Build Voice Catalog Response').first().json.tenant_id, lead_id: $('Build Voice Catalog Response').first().json.lead_id, query: $('Build Voice Catalog Response').first().json.query, lead_context: $('Build Voice Catalog Response').first().json.lead_context, recommendations: $('Build Voice Catalog Response').first().json.recommendations, suggested_script: $('Build Voice Catalog Response').first().json.suggested_script, safety_note: $('Build Voice Catalog Response').first().json.safety_note } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "aac0da68-7bf7-4771-b280-7d7f46ed274d",
+      "name": "Respond Voice Catalog Matches",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        -160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Bolna Catalog Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Voice Catalog Tool Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Voice Catalog Tool Request": {
+      "main": [
+        [
+          {
+            "node": "Authorized Voice Catalog Tool?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorized Voice Catalog Tool?": {
+      "main": [
+        [
+          {
+            "node": "Load Voice Tool Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Unauthorized Catalog Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Voice Tool Lead": {
+      "main": [
+        [
+          {
+            "node": "Load Voice Tool Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Voice Tool Memory": {
+      "main": [
+        [
+          {
+            "node": "Load Voice Catalog Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Voice Catalog Items": {
+      "main": [
+        [
+          {
+            "node": "Build Voice Catalog Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Voice Catalog Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare Voice Catalog Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Catalog Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Voice Catalog Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Voice Catalog Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Voice Catalog Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "ae20618a-0536-4900-ba9b-65f40f294fb9",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Bolna live custom-function endpoint that searches active catalog items, returns safe spoken recommendations, and logs the search."
+  },
+  "tags": []
+}

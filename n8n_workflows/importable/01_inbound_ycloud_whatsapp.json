@@ -1,0 +1,759 @@
+{
+  "name": "Inbound: YCloud WhatsApp Message",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "ycloud/whatsapp",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "774c6887-bf95-46c8-88e5-4df61faf2722",
+      "name": "Webhook - YCloud WhatsApp Inbound",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2b051186-890f-4fdf-b25d-b3f8a03309b8",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "2b022327-def9-4926-af98-c89b4ed7ad15",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "15bf3bbf-f2ed-4c86-894d-f0ae754cbf92",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "ab3594d8-356e-4d09-a581-26c9dde68e93",
+              "name": "YCLOUD_API_KEY",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "c363f3a0-8bea-49fc-80fe-72b31eed2688",
+              "name": "YCLOUD_WHATSAPP_FROM",
+              "value": "replace_me",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "1df087f7-eb88-4664-88e8-bd933a89ab9f",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || {};\nconst inbound = body.whatsappInboundMessage || body.whatsappInboundMessageReceived?.whatsappInboundMessage || body.message || body;\nconst profile = inbound.customerProfile || inbound.profile || inbound.customer || body.contact || {};\nconst interactiveText = inbound.interactive?.button_reply?.title || inbound.interactive?.list_reply?.title || inbound.interactive?.nfm_reply?.body || \"\";\nconst buttonText = inbound.button?.text || inbound.button?.payload || \"\";\nconst mediaText = inbound.image?.caption || inbound.video?.caption || inbound.document?.caption || \"\";\nconst locationText = inbound.location ? [inbound.location.name, inbound.location.address].filter(Boolean).join(\" - \") : \"\";\nconst text = inbound.text?.body || inbound.text || inbound.body || inbound.message?.text || interactiveText || buttonText || mediaText || locationText || \"\";\nconst rawPhone = profile.phone || profile.phoneNumber || profile.waId || inbound.from || body.from || \"\";\nconst phone = String(rawPhone).replace(/[^0-9]/g, \"\");\nconst tenantId = body.tenant_id || input.query?.tenant_id || input.headers?.[\"x-tenant-id\"] || \"default_tenant\";\nconst providerEventId = body.id || inbound.id || body.eventId || `ycloud:${Date.now()}`;\nconst providerMessageId = inbound.id || inbound.messageId || providerEventId;\nconst textLower = String(text).toLowerCase();\nconst optOut = /\\b(stop|unsubscribe|do not message|don't message|wrong number|not interested|remove me)\\b/i.test(textLower);\nconst receivedAt = body.createTime || inbound.createTime || new Date().toISOString();\nconst windowExpiresAt = new Date(new Date(receivedAt).getTime() + 24 * 60 * 60 * 1000).toISOString();\nreturn [{ json: {\n  tenant_id: tenantId,\n  provider: \"ycloud\",\n  provider_event_id: providerEventId,\n  provider_message_id: providerMessageId,\n  phone,\n  lead_name: profile.name || profile.username || inbound.profileName || null,\n  message_text: text,\n  message_type: inbound.type || (text ? \"text\" : \"unknown\"),\n  received_at: receivedAt,\n  whatsapp_window_expires_at: windowExpiresAt,\n  opt_out_detected: optOut,\n  raw_payload: body\n}}];\n"
+      },
+      "id": "878915c4-9842-499c-887a-b78b463184e4",
+      "name": "Normalize Inbound",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Inbound\").first().json;\nreturn [{ json: {\n  provider: \"ycloud\",\n  tenant_id: x.tenant_id,\n  signature_valid: null,\n  idempotency_key: `${x.provider}:${x.provider_event_id}`,\n  raw_payload: x.raw_payload,\n  received_at: new Date().toISOString(),\n  status: \"received\"\n}}];\n"
+      },
+      "id": "87468387-6dcc-4cc5-aea2-a3e4ad5b9309",
+      "name": "Prepare Webhook Delivery Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "webhook_deliveries",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "1f2ad47a-38be-466b-94d7-6bc84e3060e4",
+      "name": "Create Webhook Delivery",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -260
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Inbound\").first().json;\nreturn [{ json: {\n  tenant_id: x.tenant_id,\n  name: x.lead_name,\n  phone: x.phone,\n  email: x.email || null,\n  source: x.source || \"whatsapp_inbound\",\n  campaign: x.campaign || null,\n  status: x.opt_out_detected ? \"Opt Out\" : \"New\",\n  score: 0,\n  opt_out: Boolean(x.opt_out_detected),\n  last_activity_at: x.received_at,\n  last_inbound_message_at: x.received_at,\n  whatsapp_window_expires_at: x.whatsapp_window_expires_at || null,\n  whatsapp_window_status: x.whatsapp_window_expires_at ? \"open\" : \"closed\",\n  ai_paused: false,\n  created_at: new Date().toISOString(),\n  updated_at: new Date().toISOString()\n}}];\n"
+      },
+      "id": "b6b58120-9d59-40fe-8706-c65465d22031",
+      "name": "Prepare Lead Create Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "leads",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "0d392564-ca5d-43ee-aca3-ab519db9d574",
+      "name": "Try Create Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Inbound\").first().json;\nreturn [{ json: {\n  name: x.lead_name || undefined,\n  email: x.email || undefined,\n  campaign: x.campaign || undefined,\n  status: x.opt_out_detected ? 'Opt Out' : 'Engaged',\n  opt_out: Boolean(x.opt_out_detected),\n  last_activity_at: x.received_at || new Date().toISOString(),\n  last_inbound_message_at: x.received_at || new Date().toISOString(),\n  whatsapp_window_expires_at: x.whatsapp_window_expires_at || undefined,\n  whatsapp_window_status: x.whatsapp_window_expires_at ? \"open\" : undefined,\n  updated_at: new Date().toISOString()\n}}];\n"
+      },
+      "id": "d4d2303e-e469-4d30-977b-6134f4a121f8",
+      "name": "Prepare Lead Update Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "leads",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Normalize Inbound').first().json.tenant_id + '&phone=eq.' + encodeURIComponent($('Normalize Inbound').first().json.phone) }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "102beda9-a037-421f-b938-5eb88e3a5213",
+      "name": "Update Lead By Phone",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "updated_at.desc",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Normalize Inbound').first().json.tenant_id + '&phone=eq.' + encodeURIComponent($('Normalize Inbound').first().json.phone) }}"
+      },
+      "id": "2b37f70d-30b2-423d-aadf-48d5fd9493e4",
+      "name": "Load Lead By Phone",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        -60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst x = $(\"Normalize Inbound\").first().json;\nconst lead = $input.first().json;\nconst createdLead = $(\"Try Create Lead\").first().json || {};\nconst leadId = lead?.id || createdLead?.id || null;\nif (!leadId) {\n  throw new Error(\"Could not resolve lead UUID after create/update/load by phone\");\n}\nreturn [{ json: {\n  ...x,\n  lead_id: leadId,\n  lead,\n  inbound_message: {\n    tenant_id: x.tenant_id,\n    lead_id: leadId,\n    channel: \"whatsapp\",\n    provider: \"ycloud\",\n    direction: \"inbound\",\n    message_type: x.message_type,\n    body: x.message_text,\n    provider_message_id: x.provider_message_id,\n    status: \"received\",\n    received_at: x.received_at,\n    raw_payload: x.raw_payload\n  },\n  event_record: {\n    tenant_id: x.tenant_id,\n    lead_id: leadId,\n    event_type: x.opt_out_detected ? \"lead.opt_out.detected\" : \"message.inbound.received\",\n    provider: \"ycloud\",\n    provider_event_id: x.provider_event_id,\n    payload: x.raw_payload,\n    occurred_at: x.received_at,\n    processed_at: new Date().toISOString(),\n    status: \"processed\"\n  }\n}}];\n"
+      },
+      "id": "7facede5-8886-482b-a746-9c47a11be2ce",
+      "name": "Build Inbound Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Inbound Context').first().json.inbound_message;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "287c92fb-f731-475f-9675-5c5d1fd6b6ae",
+      "name": "Prepare Inbound Message Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "messages",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "ff34e4e9-4db1-4854-bd92-2c409cdec9a1",
+      "name": "Create Inbound Message",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        -220
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Inbound Context').first().json.event_record;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "bf009ab3-df6a-4705-8deb-54e3cb7dadef",
+      "name": "Prepare Inbound Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "c80cf70f-9c87-4a0e-9a49-6e7f09643f33",
+      "name": "Create Inbound Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2580,
+        -60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fb8b8a88-e333-46af-8760-165d3b1e1415",
+              "leftValue": "={{ $('Build Inbound Context').first().json.opt_out_detected }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "af62298e-9091-4e51-b0e0-c41be5385d95",
+      "name": "Is Opt Out?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2840,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { opt_out: true, status: \"Opt Out\", updated_at: new Date().toISOString() } }];"
+      },
+      "id": "3e48a077-7b65-4854-bf33-235bdcb27d39",
+      "name": "Prepare Opt Out Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "leads",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Build Inbound Context').first().json.lead_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "08402228-3f93-47c7-b440-e1247ea9e497",
+      "name": "Mark Lead Opt Out",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.N8N_PUBLIC_BASE_URL + '/webhook/internal/ai-decision' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-internal-token",
+              "value": "={{ $('Set Config').first().json.INTERNAL_WORKFLOW_TOKEN }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { tenant_id: $('Build Inbound Context').first().json.tenant_id, lead_id: $('Build Inbound Context').first().json.lead_id, channel: 'whatsapp', latest_message: $('Build Inbound Context').first().json.message_text, trigger: 'whatsapp_inbound' } }}"
+      },
+      "id": "494d3f5e-91fc-491c-a909-1721f93bc80b",
+      "name": "Call AI Decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3100,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const decision = $input.first().json; const reply = decision?.reply_message || \"\"; return [{ json: { decision, reply_message: reply, should_send: Boolean(reply) } }];"
+      },
+      "id": "30255418-b7de-405c-a3e5-d938b712fe87",
+      "name": "Parse AI Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8b52de5d-a316-4a86-9870-d7b6812c1d23",
+              "leftValue": "={{ $json.should_send }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "673a9ece-9b37-4a48-8182-ecfba08ad489",
+      "name": "Should Send WhatsApp?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3620,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.N8N_PUBLIC_BASE_URL + '/webhook/internal/send-whatsapp' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-internal-token",
+              "value": "={{ $('Set Config').first().json.INTERNAL_WORKFLOW_TOKEN }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { tenant_id: $('Build Inbound Context').first().json.tenant_id, lead_id: $('Build Inbound Context').first().json.lead_id, to: $('Build Inbound Context').first().json.phone, type: 'text', text: $('Parse AI Decision').first().json.reply_message, context: $('Parse AI Decision').first().json.decision } }}"
+      },
+      "id": "7cfa397f-6ef2-43ab-b619-d09f24334a32",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3880,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - YCloud WhatsApp Inbound": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Inbound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Inbound": {
+      "main": [
+        [
+          {
+            "node": "Prepare Webhook Delivery Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Lead Create Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Webhook Delivery Row": {
+      "main": [
+        [
+          {
+            "node": "Create Webhook Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Create Row": {
+      "main": [
+        [
+          {
+            "node": "Try Create Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try Create Lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare Lead Update Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Update Row": {
+      "main": [
+        [
+          {
+            "node": "Update Lead By Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead By Phone": {
+      "main": [
+        [
+          {
+            "node": "Load Lead By Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Lead By Phone": {
+      "main": [
+        [
+          {
+            "node": "Build Inbound Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Inbound Context": {
+      "main": [
+        [
+          {
+            "node": "Prepare Inbound Message Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Inbound Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Inbound Message Row": {
+      "main": [
+        [
+          {
+            "node": "Create Inbound Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Inbound Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Inbound Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Inbound Event": {
+      "main": [
+        [
+          {
+            "node": "Is Opt Out?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Opt Out?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Opt Out Patch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call AI Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Opt Out Patch": {
+      "main": [
+        [
+          {
+            "node": "Mark Lead Opt Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call AI Decision": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Decision": {
+      "main": [
+        [
+          {
+            "node": "Should Send WhatsApp?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Send WhatsApp?": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "4ceb1ed7-9929-48fe-82fd-7f9325716ecf",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Receives YCloud WhatsApp inbound messages, stores lead/message/event data with native Supabase nodes, and routes non-opt-out conversations to AI."
+  },
+  "tags": []
+}

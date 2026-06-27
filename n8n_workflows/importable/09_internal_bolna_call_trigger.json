@@ -1,0 +1,480 @@
+{
+  "name": "Voice: Queue Bolna Outbound Call",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "internal/bolna-call-trigger",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0bd3c384-fdae-4fa6-a641-e6da9f19b7d6",
+      "name": "Webhook - Internal Bolna Call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1cedd012-2c8c-4114-a1d6-2fedb59e31a2",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "e01f610e-c0f2-4cc4-a4ea-1f43afe970a9",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "16e384e0-9ac9-4d12-98f6-3783bc538f4a",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "acb05fdb-7b33-4f1a-81e9-7573be729dd6",
+              "name": "BOLNA_API_KEY",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "030b1be1-187d-4e7a-a531-2f1e780fedbd",
+              "name": "BOLNA_AGENT_ID",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "21a44958-eeca-4f6c-adeb-7d92b1ecfa9c",
+              "name": "BOLNA_API_BASE_URL",
+              "value": "https://api.bolna.ai",
+              "type": "string"
+            },
+            {
+              "id": "80ae305f-98b1-45bf-beb5-e15b8fef1ac1",
+              "name": "BOLNA_OUTBOUND_CALL_PATH",
+              "value": "call",
+              "type": "string"
+            },
+            {
+              "id": "3b73299e-53b0-47ac-8fa0-d24334a0ad4c",
+              "name": "BOLNA_FROM_PHONE_NUMBER",
+              "value": "replace_me_optional",
+              "type": "string"
+            },
+            {
+              "id": "3de1a3eb-eb2e-4269-8e44-c059dd441949",
+              "name": "BOLNA_DEFAULT_TIMEZONE",
+              "value": "Asia/Kolkata",
+              "type": "string"
+            },
+            {
+              "id": "2d9ed89c-472d-4f19-8be1-ee4a1982e140",
+              "name": "BOLNA_CATALOG_TOOL_PATH",
+              "value": "bolna/tools/catalog-search",
+              "type": "string"
+            },
+            {
+              "id": "c8e6eb62-8629-488f-9cc3-df8535fa022a",
+              "name": "BOLNA_BOOKING_TOOL_PATH",
+              "value": "bolna/tools/book-site-visit",
+              "type": "string"
+            },
+            {
+              "id": "cf30e9e5-2072-40b3-84e3-afa93fa93c84",
+              "name": "BOLNA_TRANSFER_TOOL_PATH",
+              "value": "bolna/tools/handoff-transfer",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "ac06d95d-51d3-4a25-ac67-d873a2199d2d",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json; const body = input.body || input; return [{ json: body }];"
+      },
+      "id": "202c90b9-e1e1-491c-af0c-a87f0206367e",
+      "name": "Normalize Call Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Normalize Call Request').first().json.lead_id }}"
+      },
+      "id": "113083d8-f5c2-4c11-9b3f-8bf26089eb97",
+      "name": "Load Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "lead_memory",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'lead_id=eq.' + $('Normalize Call Request').first().json.lead_id }}"
+      },
+      "id": "7ca96b9d-8e57-4248-b542-51c4d830c0be",
+      "name": "Load Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst req = $(\"Normalize Call Request\").first().json;\nconst lead = $(\"Load Lead\").first().json || {};\nconst memory = $(\"Load Memory\").first().json || {};\nconst config = $(\"Set Config\").first().json;\nconst summary = memory.summary || \"\";\nconst structured = memory.structured_json || {};\nconst promptContext = { lead, memory, reason: req.reason, whatsapp_context: req.context || {} };\nconst userData = {\n  tenant_id: req.tenant_id,\n  lead_id: req.lead_id,\n  customer_name: lead.name || req.name || \"\",\n  customer_phone: req.phone || lead.phone || \"\",\n  lead_status: lead.status || \"\",\n  lead_score: String(lead.score ?? \"\"),\n  lead_source: lead.source || \"\",\n  lead_summary: summary,\n  next_best_action: memory.next_best_action || lead.next_best_action || \"\",\n  objections: memory.objections || \"\",\n  requirement_json: JSON.stringify(structured),\n  whatsapp_context_json: JSON.stringify(req.context || {}),\n  call_reason: req.reason || \"no_reply_followup\",\n  timezone: req.timezone || config.BOLNA_DEFAULT_TIMEZONE,\n  catalog_tool_url: `${config.N8N_PUBLIC_BASE_URL}/webhook/${config.BOLNA_CATALOG_TOOL_PATH}`,\n  booking_tool_url: `${config.N8N_PUBLIC_BASE_URL}/webhook/${config.BOLNA_BOOKING_TOOL_PATH}`,\n  transfer_tool_url: `${config.N8N_PUBLIC_BASE_URL}/webhook/${config.BOLNA_TRANSFER_TOOL_PATH}`\n};\nconst payload = {\n  agent_id: config.BOLNA_AGENT_ID,\n  recipient_phone_number: req.phone || lead.phone,\n  user_data: userData\n};\nif (req.from_phone_number || config.BOLNA_FROM_PHONE_NUMBER !== \"replace_me_optional\") payload.from_phone_number = req.from_phone_number || config.BOLNA_FROM_PHONE_NUMBER;\nif (req.scheduled_at) payload.scheduled_at = req.scheduled_at;\nif (req.agent_data) payload.agent_data = req.agent_data;\nif (req.retry_config) payload.retry_config = req.retry_config;\nreturn [{ json: {\n  tenant_id: req.tenant_id,\n  lead_id: req.lead_id,\n  phone: req.phone || lead.phone,\n  prompt_context: promptContext,\n  bolna_payload: payload\n}}];\n"
+      },
+      "id": "3e34dc1c-c3d0-404c-9e1a-434066fc97ad",
+      "name": "Build Bolna Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.BOLNA_API_BASE_URL + '/' + $('Set Config').first().json.BOLNA_OUTBOUND_CALL_PATH }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Set Config').first().json.BOLNA_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.bolna_payload }}"
+      },
+      "id": "5b9769e1-b594-4e84-97de-4cccafaf2cd2",
+      "name": "Bolna Create Outbound Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json;\nconst built = $(\"Build Bolna Call\").first().json;\nconst providerId = response.execution_id || response.id || response.call_id || null;\nreturn [{ json: {\n  tenant_id: built.tenant_id,\n  lead_id: built.lead_id,\n  provider_response: response,\n  call_row: {\n    tenant_id: built.tenant_id,\n    lead_id: built.lead_id,\n    provider: \"bolna\",\n    provider_call_id: providerId,\n    direction: \"outbound\",\n    status: \"queued\",\n    phone_to: built.phone,\n    raw_payload: response,\n    created_at: new Date().toISOString(),\n    updated_at: new Date().toISOString()\n  },\n  event_row: {\n    tenant_id: built.tenant_id,\n    lead_id: built.lead_id,\n    event_type: \"call.queued\",\n    provider: \"bolna\",\n    provider_event_id: providerId,\n    payload: response,\n    occurred_at: new Date().toISOString(),\n    processed_at: new Date().toISOString(),\n    status: \"processed\"\n  }\n}}];\n"
+      },
+      "id": "e14d35b1-359b-420e-a4c2-bef6ece690cc",
+      "name": "Parse Bolna Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Parse Bolna Response').first().json.call_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "ad38fee8-1246-4f0e-aeff-57587bc89625",
+      "name": "Prepare Call Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "calls",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "f9e250c0-60fb-4e1e-88bc-56240205734f",
+      "name": "Create Queued Call",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Parse Bolna Response').first().json.event_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "77b2d4ef-5b7f-4d84-a004-54631507cf3a",
+      "name": "Prepare Call Queued Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "a017a3f2-cb9d-4b52-be5c-ccc11bf2d46c",
+      "name": "Create Call Queued Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, provider_response: $('Parse Bolna Response').first().json.provider_response } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "82da7360-3628-4fe0-8d2a-0c354025532c",
+      "name": "Respond Call Queued",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2320,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Internal Bolna Call": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Call Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Call Request": {
+      "main": [
+        [
+          {
+            "node": "Load Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Memory": {
+      "main": [
+        [
+          {
+            "node": "Build Bolna Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Bolna Call": {
+      "main": [
+        [
+          {
+            "node": "Bolna Create Outbound Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bolna Create Outbound Call": {
+      "main": [
+        [
+          {
+            "node": "Parse Bolna Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Bolna Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare Call Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Call Queued Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Call Row": {
+      "main": [
+        [
+          {
+            "node": "Create Queued Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Call Queued Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Call Queued Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Call Queued Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Call Queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1c914f99-6466-484f-8865-522f564c7608",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Queues Bolna outbound calls using the shared lead context and stores call/event rows in Supabase."
+  },
+  "tags": []
+}

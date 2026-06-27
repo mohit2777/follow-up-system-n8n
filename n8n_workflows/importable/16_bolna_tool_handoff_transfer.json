@@ -1,0 +1,548 @@
+{
+  "name": "Voice Tool: Log Transfer And Escalate",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "bolna/tools/handoff-transfer",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "42cca040-6118-4b1d-a5e2-69d89f063a90",
+      "name": "Webhook - Bolna Transfer Tool",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6883eb20-83d8-44ae-ad8f-eba9ade41766",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "d984f451-5932-4cc6-bbac-dff33a9b279d",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "710d6bbd-b81a-46bf-8bbd-39661c25fa71",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "9bb4514a-95b8-413d-85f4-9a3119e7b1ef",
+              "name": "BOLNA_TOOL_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "06dcd3cc-90c8-4e0d-a0f5-30eb48242095",
+              "name": "HUMAN_ALERT_WEBHOOK_URL",
+              "value": "replace_me_optional",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "e4ee260a-a8b4-45d4-b62a-8f5912b3e20a",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || input;\nconst headers = input.headers || {};\nconst config = $(\"Set Config\").first().json;\nconst suppliedToken = headers[\"x-internal-token\"] || headers[\"X-Internal-Token\"] || headers.authorization?.replace(/^Bearer\\s+/i, \"\") || body.internal_token || \"\";\nconst expectedToken = String(config.BOLNA_TOOL_TOKEN || config.INTERNAL_WORKFLOW_TOKEN || \"\").trim();\nconst enforceToken = expectedToken && ![\"replace_me\", \"replace_me_optional\"].includes(expectedToken);\nconst preCall = body.pre_call_webhook_param || body.pre_call_params || {};\nconst userData = body.user_data || body.userData || body.metadata?.user_data || {};\nconst params = body.parameters || body.arguments || body;\nconst tenantId = params.tenant_id || preCall.tenant_id || body.tenant_id || userData.tenant_id || \"default_tenant\";\nconst leadId = params.lead_id || preCall.lead_id || body.lead_id || userData.lead_id || null;\nreturn [{ json: {\n  authorized: !enforceToken || suppliedToken === expectedToken,\n  tenant_id: tenantId,\n  lead_id: leadId,\n  reason: params.reason || preCall.reason || body.reason || \"Voice transfer requested\",\n  summary: params.summary || preCall.summary || body.summary || \"\",\n  priority: params.priority || preCall.priority || \"urgent\",\n  call_transfer_number: params.call_transfer_number || preCall.call_transfer_number || body.call_transfer_number || \"\",\n  call_sid: params.call_sid || preCall.call_sid || body.call_sid || userData.call_sid || \"\",\n  execution_id: params.execution_id || body.execution_id || userData.execution_id || \"\",\n  customer_phone: params.customer_phone || userData.customer_phone || body.customer_phone || \"\",\n  raw_payload: body\n}}];\n"
+      },
+      "id": "b0e786ce-0e7c-44ff-83df-dac4a534bea3",
+      "name": "Normalize Voice Transfer Tool Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "827fc728-7c04-4346-93b2-99da747d9f48",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "221c3b40-0c7e-48d3-a8fa-13d920cc5e66",
+      "name": "Authorized Voice Transfer Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: 'unauthorized' } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "689a01cb-ed85-4619-8108-3ff0e9c43659",
+      "name": "Respond Unauthorized Transfer Tool",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Normalize Voice Transfer Tool Request').first().json.lead_id }}"
+      },
+      "id": "4dcfcfc4-51e2-453c-8fb5-b2fe326fd0fd",
+      "name": "Load Transfer Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "lead_memory",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'lead_id=eq.' + $('Normalize Voice Transfer Tool Request').first().json.lead_id }}"
+      },
+      "id": "f9bcd32b-4441-45fe-83a9-2ca383bbb5cf",
+      "name": "Load Transfer Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        -160
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst req = $(\"Normalize Voice Transfer Tool Request\").first().json;\nconst lead = $(\"Load Transfer Lead\").first().json || {};\nconst memory = $(\"Load Transfer Memory\").first().json || {};\nconst context = {\n  source: \"bolna_live_transfer\",\n  reason: req.reason,\n  summary: req.summary,\n  call_sid: req.call_sid,\n  execution_id: req.execution_id,\n  call_transfer_number: req.call_transfer_number,\n  customer_phone: req.customer_phone,\n  lead,\n  memory\n};\nreturn [{ json: {\n  tenant_id: req.tenant_id,\n  lead_id: req.lead_id,\n  alert_payload: context,\n  escalation_row: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    reason: req.reason,\n    priority: req.priority || \"urgent\",\n    status: \"open\",\n    payload: context,\n    created_at: new Date().toISOString(),\n    updated_at: new Date().toISOString()\n  },\n  lead_patch: {\n    status: \"Human Takeover\",\n    ai_paused: true,\n    next_best_action: \"Human consultant should join or call back after Bolna transfer request\",\n    updated_at: new Date().toISOString()\n  },\n  event_row: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    event_type: \"voice.transfer.requested\",\n    provider: \"bolna\",\n    provider_event_id: req.execution_id || req.call_sid || `bolna-transfer:${Date.now()}`,\n    payload: context,\n    occurred_at: new Date().toISOString(),\n    processed_at: new Date().toISOString(),\n    status: \"processed\"\n  }\n}}];\n"
+      },
+      "id": "eabf90b3-e843-4cb1-8805-c505ba19639b",
+      "name": "Build Voice Transfer Handoff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Voice Transfer Handoff').first().json.escalation_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "68be2173-4286-4d69-ac88-0f7bd972eaf4",
+      "name": "Prepare Voice Transfer Escalation Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "escalations",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "02810cf7-6a2f-4e8e-b3cf-d4541460c120",
+      "name": "Create Voice Transfer Escalation",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        -320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Voice Transfer Handoff').first().json.lead_patch;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "19aff50a-b92d-4fbd-93e3-cdaf4eb191ac",
+      "name": "Prepare Voice Transfer Lead Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "leads",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Build Voice Transfer Handoff').first().json.lead_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "3e8c956a-8b59-4f68-8660-638dcb8b033c",
+      "name": "Pause Lead For Voice Transfer",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Voice Transfer Handoff').first().json.event_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "fa51adad-6a50-40a7-97e0-a83074b3b114",
+      "name": "Prepare Voice Transfer Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "b9e745fe-c323-42bc-9bc7-5347ae127cd1",
+      "name": "Create Voice Transfer Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.HUMAN_ALERT_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Build Voice Transfer Handoff').first().json.alert_payload }}"
+      },
+      "id": "41d96cb5-91d5-40b0-af39-55241a33ae19",
+      "name": "Notify Human Before Voice Transfer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, lead_id: $('Build Voice Transfer Handoff').first().json.lead_id, escalation_created: true, ai_paused: true, transfer_context: $('Build Voice Transfer Handoff').first().json.alert_payload } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "1437d0bf-ae20-4982-b880-3ecf009234d9",
+      "name": "Respond Voice Transfer Logged",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        -120
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Bolna Transfer Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Voice Transfer Tool Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Voice Transfer Tool Request": {
+      "main": [
+        [
+          {
+            "node": "Authorized Voice Transfer Tool?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorized Voice Transfer Tool?": {
+      "main": [
+        [
+          {
+            "node": "Load Transfer Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Unauthorized Transfer Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Transfer Lead": {
+      "main": [
+        [
+          {
+            "node": "Load Transfer Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Transfer Memory": {
+      "main": [
+        [
+          {
+            "node": "Build Voice Transfer Handoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Voice Transfer Handoff": {
+      "main": [
+        [
+          {
+            "node": "Prepare Voice Transfer Escalation Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Voice Transfer Lead Patch",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Voice Transfer Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Transfer Escalation Row": {
+      "main": [
+        [
+          {
+            "node": "Create Voice Transfer Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Transfer Lead Patch": {
+      "main": [
+        [
+          {
+            "node": "Pause Lead For Voice Transfer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Transfer Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Voice Transfer Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause Lead For Voice Transfer": {
+      "main": [
+        [
+          {
+            "node": "Notify Human Before Voice Transfer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Human Before Voice Transfer": {
+      "main": [
+        [
+          {
+            "node": "Respond Voice Transfer Logged",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1e80ff54-441b-4ccf-8a65-cfc55e476224",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Bolna Transfer Call pre-webhook endpoint that logs handoff context, creates escalation, pauses AI, and alerts humans before Bolna transfers the live call."
+  },
+  "tags": []
+}

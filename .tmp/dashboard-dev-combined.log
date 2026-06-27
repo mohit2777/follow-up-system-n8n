@@ -1,0 +1,13 @@
+
+> dashboard@0.1.0 dev
+> next dev --port 3000
+
+▲ Next.js 16.2.9 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.137.1:3000
+✓ Ready in 843ms
+Creating turbopack project {
+  dir: 'C:\\D drive\\01_Projects\\new n8n follow up latest\\dashboard',
+  testMode: true
+}
+

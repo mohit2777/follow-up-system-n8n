@@ -1,0 +1,420 @@
+{
+  "name": "Voice: Process Bolna Call Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "bolna/call-events",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1fe058ec-9280-499e-a166-093b5c274a80",
+      "name": "Webhook - Bolna Call Events",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fb372e65-dcac-4052-b7b5-99527f6da343",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "e74e2102-4de8-412d-bece-4cf817f0df1f",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "c94ed694-7a9d-4f88-8906-942a5d55700f",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "7c77fb66-913b-4ea5-a1f9-05e93f9f6c4f",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || input;\nconst executionId = body.execution_id || body.call_id || body.id;\nconst status = body.status || body.call_status || \"updated\";\nconst normalizedStatus = String(status).toLowerCase().replace(/_/g, \"-\");\nconst userData = body.user_data || body.metadata?.user_data || {};\nconst isFinal = [\"completed\", \"failed\", \"no-answer\", \"busy\", \"ended\", \"error\", \"cancelled\"].includes(normalizedStatus);\nreturn [{ json: {\n  tenant_id: body.tenant_id || userData.tenant_id || \"default_tenant\",\n  lead_id: body.lead_id || userData.lead_id || userData.lead?.id || null,\n  execution_id: executionId,\n  provider_event_id: body.event_id || executionId || `bolna:${Date.now()}`,\n  status,\n  is_final: isFinal,\n  raw_payload: body,\n  call_patch: {\n    status,\n    ended_at: isFinal ? new Date().toISOString() : null,\n    duration_seconds: body.duration_seconds || body.call_duration || null,\n    transcript: body.transcript || body.conversation_transcript || null,\n    summary: body.summary || body.call_summary || body.extracted_data?.summary || null,\n    recording_url: body.recording_url || body.recording || body.recording_file_url || null,\n    extracted_json: body.extracted_json || body.extracted_data || body.analysis || body.extractions || null,\n    next_action: body.next_action || body.extracted_data?.next_action || null,\n    raw_payload: body,\n    updated_at: new Date().toISOString()\n  }\n}}];\n"
+      },
+      "id": "66f6b049-c8ef-4806-abb3-974f65a86afa",
+      "name": "Normalize Bolna Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const x = $('Normalize Bolna Event').first().json; return [{ json: { provider: \"bolna\", tenant_id: x.tenant_id, idempotency_key: x.provider_event_id, raw_payload: x.raw_payload, received_at: new Date().toISOString(), status: \"received\" } }];"
+      },
+      "id": "7bd71cb2-52a6-4476-b763-d754843f2757",
+      "name": "Prepare Bolna Webhook Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "webhook_deliveries",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "0333a4c1-6c1b-406a-9f1c-47d8747b4f0d",
+      "name": "Create Bolna Webhook Delivery",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Normalize Bolna Event').first().json.call_patch;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "1a314254-92ee-4b31-9dff-f9c15a437479",
+      "name": "Prepare Call Result Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "calls",
+        "filterType": "string",
+        "filterString": "={{ 'provider_call_id=eq.' + $('Normalize Bolna Event').first().json.execution_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "422fd24c-3809-420f-9633-6848c528b5fa",
+      "name": "Update Call By Provider Id",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        20
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f3430c7d-e5df-4ca3-8bf4-0d14d4a61d1d",
+              "leftValue": "={{ $('Normalize Bolna Event').first().json.is_final }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9e4a30cc-ce8d-4df8-88f2-91ff89da9bb9",
+      "name": "Is Final Call Event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.N8N_PUBLIC_BASE_URL + '/webhook/internal/memory-update' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-internal-token",
+              "value": "={{ $('Set Config').first().json.INTERNAL_WORKFLOW_TOKEN }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { tenant_id: $('Normalize Bolna Event').first().json.tenant_id, lead_id: $('Normalize Bolna Event').first().json.lead_id, summary: $('Normalize Bolna Event').first().json.call_patch.summary, structured_json: { call_result: $('Normalize Bolna Event').first().json.call_patch.extracted_json }, next_best_action: $('Normalize Bolna Event').first().json.call_patch.next_action, updated_by: 'voice_ai' } }}"
+      },
+      "id": "fb816846-bd67-43a6-ae09-e2c5322be76b",
+      "name": "Update Shared Memory From Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const x = $('Normalize Bolna Event').first().json; return [{ json: { tenant_id: x.tenant_id, lead_id: x.lead_id, event_type: x.is_final ? \"call.completed\" : \"call.status.updated\", provider: \"bolna\", provider_event_id: x.provider_event_id, payload: x.raw_payload, occurred_at: new Date().toISOString(), processed_at: new Date().toISOString(), status: \"processed\" } }];"
+      },
+      "id": "f751d4c7-0841-4b8b-8351-961ed5958211",
+      "name": "Prepare Call Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "0196a01a-4c66-47df-86ea-1d759dc0151b",
+      "name": "Create Call Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "028ab326-3c8c-4aeb-89ea-8571ff9f1dd3",
+      "name": "Respond Bolna Event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2060,
+        20
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Bolna Call Events": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Bolna Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Bolna Event": {
+      "main": [
+        [
+          {
+            "node": "Prepare Bolna Webhook Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Call Result Patch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Bolna Webhook Row": {
+      "main": [
+        [
+          {
+            "node": "Create Bolna Webhook Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Call Result Patch": {
+      "main": [
+        [
+          {
+            "node": "Update Call By Provider Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Call By Provider Id": {
+      "main": [
+        [
+          {
+            "node": "Is Final Call Event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Final Call Event?": {
+      "main": [
+        [
+          {
+            "node": "Update Shared Memory From Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Call Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Shared Memory From Call": {
+      "main": [
+        [
+          {
+            "node": "Prepare Call Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Call Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Call Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Call Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Bolna Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "82752ee8-069a-411a-98f4-2be46ec4e040",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Receives Bolna result webhooks, updates calls with native Supabase nodes, and refreshes shared lead memory."
+  },
+  "tags": []
+}

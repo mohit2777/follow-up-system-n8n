@@ -1,0 +1,281 @@
+{
+  "name": "Media: Find Approved Assets",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "internal/media-lookup",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "83355f18-c049-4482-b5c3-02f87c467818",
+      "name": "Webhook - Internal Media Lookup",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fd11792e-a437-4da8-b9b7-b033687b041f",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "700722e2-00c6-486d-8b8f-398f86f25bbe",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "5444dcbb-3954-458a-b745-d8bac8b2f8ea",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "14e67b94-fd65-41c6-a2b5-c9ef659138e0",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tenant_id",
+              "type": "string"
+            },
+            {
+              "name": "lead_id",
+              "type": "string"
+            },
+            {
+              "name": "catalog_item_id",
+              "type": "string"
+            },
+            {
+              "name": "asset_type",
+              "type": "string"
+            },
+            {
+              "name": "language",
+              "type": "string"
+            },
+            {
+              "name": "query",
+              "type": "string"
+            },
+            {
+              "name": "limit",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "c0c7c3e7-7e7c-478f-966a-254e2d52fe2a",
+      "name": "When Called By Agent Tool",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        180
+      ],
+      "notes": "Typed input contract for agent toolWorkflow and Execute Workflow callers."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6f41d4b7-2ec6-427a-88eb-5361f4b1defc",
+              "name": "tenant_id",
+              "value": "={{ ($json.body || $json).tenant_id || 'default_tenant' }}",
+              "type": "string"
+            },
+            {
+              "id": "db780a5b-5136-4cfd-a674-e16bd3bb4812",
+              "name": "lead_id",
+              "value": "={{ ($json.body || $json).lead_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a344d773-94d4-497d-a011-b3f334048d14",
+              "name": "catalog_item_id",
+              "value": "={{ ($json.body || $json).catalog_item_id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "d04f0db5-5ce4-4af1-9045-c357908681f5",
+              "name": "asset_type",
+              "value": "={{ ($json.body || $json).asset_type || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f85db423-d52d-4b19-804e-fdade6dc0157",
+              "name": "language",
+              "value": "={{ ($json.body || $json).language || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "aaadd964-d7ff-4010-a6ea-14adc6738bd9",
+              "name": "query",
+              "value": "={{ ($json.body || $json).query || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b43fc5bb-017f-43e3-bc33-1f8da1764540",
+              "name": "limit",
+              "value": "={{ Number(($json.body || $json).limit || 3) }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "03d5155b-9eb4-4443-abbc-2ed107995b1e",
+      "name": "Prepare Media Lookup",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "media_assets",
+        "returnAll": false,
+        "limit": "={{ $('Prepare Media Lookup').first().json.limit || 3 }}",
+        "orderBy": "created_at.desc",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Prepare Media Lookup').first().json.tenant_id + '&approval_status=eq.approved' + ($('Prepare Media Lookup').first().json.catalog_item_id ? '&catalog_item_id=eq.' + $('Prepare Media Lookup').first().json.catalog_item_id : '') + ($('Prepare Media Lookup').first().json.asset_type ? '&asset_type=eq.' + encodeURIComponent($('Prepare Media Lookup').first().json.asset_type) : '') + ($('Prepare Media Lookup').first().json.language ? '&language=eq.' + encodeURIComponent($('Prepare Media Lookup').first().json.language) : '') }}"
+      },
+      "id": "f85c3853-baa4-42fa-91aa-ec2b535a6b18",
+      "name": "Load Approved Media Assets",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, query: $('Prepare Media Lookup').first().json, assets: $('Load Approved Media Assets').all().map(i => i.json) } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "715d6674-28aa-4ba8-bb29-e0794cc24ae2",
+      "name": "Respond Media Assets",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Internal Media Lookup": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Called By Agent Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Prepare Media Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Media Lookup": {
+      "main": [
+        [
+          {
+            "node": "Load Approved Media Assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Approved Media Assets": {
+      "main": [
+        [
+          {
+            "node": "Respond Media Assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "f3fe1f0a-8db1-4c9a-844a-bf7140400de9",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Tool workflow for the WhatsApp AI Agent to find approved brochures, images, floor plans, maps, videos, and price sheets from Supabase media_assets."
+  },
+  "tags": []
+}

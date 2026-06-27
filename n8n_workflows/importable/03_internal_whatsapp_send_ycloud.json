@@ -1,0 +1,398 @@
+{
+  "name": "Send: WhatsApp via YCloud",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "internal/send-whatsapp",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "19535ebf-5358-402f-bba8-b0204dc9d975",
+      "name": "Webhook - Internal Send WhatsApp",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1f7fb653-7fc4-4b6f-95e4-d79ad599f5e7",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "c595b6d5-4266-4187-a699-0e4148203766",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "85f53e51-a3b2-40f4-9586-0993e4dafa14",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "6f238028-d08e-4fd6-b020-cfcfd467d551",
+              "name": "YCLOUD_API_KEY",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "716122e2-32a4-4916-b9ae-8675411b45e2",
+              "name": "YCLOUD_WHATSAPP_FROM",
+              "value": "replace_me",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6a278b9f-9c3b-46e5-90f6-efae0fc4301b",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tenant_id",
+              "type": "string"
+            },
+            {
+              "name": "lead_id",
+              "type": "string"
+            },
+            {
+              "name": "to",
+              "type": "string"
+            },
+            {
+              "name": "type",
+              "type": "string"
+            },
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "template",
+              "type": "object"
+            },
+            {
+              "name": "media",
+              "type": "object"
+            },
+            {
+              "name": "context",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "id": "481b71fb-3ac7-4e99-9f5b-8d59750287bb",
+      "name": "When Called By Agent Tool",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        180
+      ],
+      "notes": "Typed input contract for agent toolWorkflow and Execute Workflow callers."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || input;\nconst payload = {\n  from: body.from || $(\"Set Config\").first().json.YCLOUD_WHATSAPP_FROM,\n  to: body.to,\n  type: body.type || (body.template ? \"template\" : \"text\"),\n  externalId: body.externalId || body.external_id || [body.tenant_id, body.lead_id, Date.now()].filter(Boolean).join(\":\"),\n};\nif (payload.type === \"text\") {\n  payload.text = typeof body.text === \"object\" ? body.text : { body: body.text || body.message || \"\", preview_url: Boolean(body.preview_url) };\n}\nif (payload.type === \"template\") payload.template = body.template;\nif ([\"image\", \"document\", \"video\", \"audio\", \"sticker\"].includes(payload.type)) payload[payload.type] = body.media;\nif (payload.type === \"location\") payload.location = body.location || body.media;\nif (payload.type === \"interactive\") payload.interactive = body.interactive || body.media;\nif (payload.type === \"contacts\") payload.contacts = body.contacts || body.media;\nif (payload.type === \"reaction\") payload.reaction = body.reaction || body.media;\nreturn [{ json: { ...body, ycloud_payload: payload } }];\n"
+      },
+      "id": "8fa80593-932b-4766-9833-106981ef5536",
+      "name": "Normalize Send Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ycloud.com/v2/whatsapp/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $('Set Config').first().json.YCLOUD_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.ycloud_payload }}"
+      },
+      "id": "b4df823a-121b-4d88-997c-2911b0065d85",
+      "name": "YCloud Send Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json;\nconst req = $(\"Normalize Send Request\").first().json;\nreturn [{ json: {\n  tenant_id: req.tenant_id,\n  lead_id: req.lead_id,\n  provider_response: response,\n  outbound_message: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    channel: \"whatsapp\",\n    provider: \"ycloud\",\n    direction: \"outbound\",\n    message_type: req.type || \"text\",\n    body: req.text || req.message || null,\n    provider_message_id: response.id || response.messageId || null,\n    status: \"sent\",\n    sent_at: new Date().toISOString(),\n    raw_payload: { request: req.ycloud_payload, response }\n  },\n  event_record: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    event_type: \"message.outbound.sent\",\n    provider: \"ycloud\",\n    provider_event_id: response.id || response.messageId || null,\n    payload: response,\n    occurred_at: new Date().toISOString(),\n    processed_at: new Date().toISOString(),\n    status: \"processed\"\n  }\n}}];\n"
+      },
+      "id": "ee9fbb9a-e3d1-464b-9faf-0deff2143fb8",
+      "name": "Parse YCloud Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Parse YCloud Response').first().json.outbound_message;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "3560529f-ef6b-40d9-81e3-501ebbb68197",
+      "name": "Prepare Outbound Message Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "messages",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "10369aba-ab23-447d-80d9-8028ac105cf5",
+      "name": "Create Outbound Message",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Parse YCloud Response').first().json.event_record;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "06a1abbe-28c7-4e7a-af2d-18c5061ed14f",
+      "name": "Prepare Send Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "20260383-fe4b-459d-935e-8db8c595f737",
+      "name": "Create Send Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, provider_response: $('Parse YCloud Response').first().json.provider_response } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "00242070-535c-44ee-a8e0-3c12c656e3ab",
+      "name": "Respond Sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Internal Send WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Called By Agent Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Send Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Send Request": {
+      "main": [
+        [
+          {
+            "node": "YCloud Send Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YCloud Send Message": {
+      "main": [
+        [
+          {
+            "node": "Parse YCloud Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse YCloud Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare Outbound Message Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Send Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Outbound Message Row": {
+      "main": [
+        [
+          {
+            "node": "Create Outbound Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Send Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Send Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Send Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "d3849b7e-55b8-4a8c-9ebe-e2e4e028c690",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Internal WhatsApp sender using YCloud plus native Supabase message/event storage."
+  },
+  "tags": []
+}

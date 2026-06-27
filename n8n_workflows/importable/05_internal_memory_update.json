@@ -1,0 +1,453 @@
+{
+  "name": "Memory: Update Lead Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "internal/memory-update",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a81832c8-4672-4378-bd2b-f07ae1553bd9",
+      "name": "Webhook - Internal Memory Update",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "62099741-6b78-447a-9441-42f94dc53a09",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "7dfdfafc-b5ec-4455-807e-d7080b7b8af1",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "0e876df3-d576-40ae-9895-73ee3d30cfab",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "62a4b513-0c21-4819-b096-1f70fa1d2847",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tenant_id",
+              "type": "string"
+            },
+            {
+              "name": "lead_id",
+              "type": "string"
+            },
+            {
+              "name": "summary",
+              "type": "string"
+            },
+            {
+              "name": "structured_json",
+              "type": "object"
+            },
+            {
+              "name": "objections",
+              "type": "string"
+            },
+            {
+              "name": "last_recommendation",
+              "type": "string"
+            },
+            {
+              "name": "next_best_action",
+              "type": "string"
+            },
+            {
+              "name": "confidence",
+              "type": "number"
+            },
+            {
+              "name": "updated_by",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "4754aacd-7422-4da9-b91b-e592a637f33c",
+      "name": "When Called By Agent Tool",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        180
+      ],
+      "notes": "Typed input contract for agent toolWorkflow and Execute Workflow callers."
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json; const body = input.body || input; return [{ json: { ...body, tenant_id: body.tenant_id || \"default_tenant\" } }];"
+      },
+      "id": "7673acb8-3909-48d9-93d3-ac0ec77e61ae",
+      "name": "Normalize Memory Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "lead_memory",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'lead_id=eq.' + $('Normalize Memory Request').first().json.lead_id }}"
+      },
+      "id": "89934312-293e-44bc-99ca-11641d2a2974",
+      "name": "Load Existing Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst req = $(\"Normalize Memory Request\").first().json;\nconst existing = $(\"Load Existing Memory\").first().json || {};\nlet reqStructured = req.structured_json || {};\nif (typeof reqStructured === 'string') {\n  try { reqStructured = reqStructured.trim() ? JSON.parse(reqStructured) : {}; } catch(e) { reqStructured = {}; }\n}\nconst structured = { ...(existing.structured_json || {}), ...reqStructured };\nreturn [{ json: {\n  memory_row: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    industry: req.industry || existing.industry || \"multi_vertical\",\n    structured_json: structured,\n    summary: req.summary || existing.summary || \"\",\n    objections: req.objections || existing.objections || null,\n    last_recommendation: req.last_recommendation || existing.last_recommendation || null,\n    next_best_action: req.next_best_action || existing.next_best_action || null,\n    confidence: req.confidence || existing.confidence || 0.5,\n    updated_by: req.updated_by || \"workflow\",\n    updated_at: new Date().toISOString()\n  },\n  audit_row: {\n    tenant_id: req.tenant_id,\n    actor_type: \"system\",\n    actor_id: \"memory_workflow\",\n    action: \"lead_memory.updated\",\n    entity_type: \"lead_memory\",\n    entity_id: req.lead_id,\n    before_json: existing,\n    after_json: req,\n    created_at: new Date().toISOString()\n  }\n}}];\n"
+      },
+      "id": "4ebfe3d1-73ee-475f-ad1e-b470bd90cc9b",
+      "name": "Build Memory Upsert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Memory Upsert').first().json.memory_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "7dadae67-99cd-4b6d-ac0a-314a925101bc",
+      "name": "Prepare Memory Create Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "lead_memory",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "d96aee60-cddb-4583-b375-9a4b61df9055",
+      "name": "Try Create Lead Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Memory Upsert').first().json.memory_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "810d0f89-1949-411f-80e7-8222356492ed",
+      "name": "Prepare Memory Update Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "lead_memory",
+        "filterType": "string",
+        "filterString": "={{ 'lead_id=eq.' + $('Normalize Memory Request').first().json.lead_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "e6698d55-62e9-467f-aa49-13769215dc2b",
+      "name": "Update Lead Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Memory Upsert').first().json.audit_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "135faea8-3003-4722-9665-eb19bc4940da",
+      "name": "Prepare Audit Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "audit_logs",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "12e62ab0-41b7-4850-9abc-46cd85ed610e",
+      "name": "Create Audit Log",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, lead_id: $('Normalize Memory Request').first().json.lead_id } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a979053d-0cc9-4525-9ebe-1db25e2f1444",
+      "name": "Respond Memory",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2320,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Internal Memory Update": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Called By Agent Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Memory Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Memory Request": {
+      "main": [
+        [
+          {
+            "node": "Load Existing Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Existing Memory": {
+      "main": [
+        [
+          {
+            "node": "Build Memory Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Memory Upsert": {
+      "main": [
+        [
+          {
+            "node": "Prepare Memory Create Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Audit Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Memory Create Row": {
+      "main": [
+        [
+          {
+            "node": "Try Create Lead Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try Create Lead Memory": {
+      "main": [
+        [
+          {
+            "node": "Prepare Memory Update Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Memory Update Row": {
+      "main": [
+        [
+          {
+            "node": "Update Lead Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Audit Row": {
+      "main": [
+        [
+          {
+            "node": "Create Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead Memory": {
+      "main": [
+        [
+          {
+            "node": "Respond Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "e7176ff2-4735-427f-a3e5-600cdf94b188",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Shared memory writer using native Supabase nodes and an audit record."
+  },
+  "tags": []
+}

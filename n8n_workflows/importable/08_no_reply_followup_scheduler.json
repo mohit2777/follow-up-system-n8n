@@ -1,0 +1,509 @@
+{
+  "name": "FollowUp: No Reply Scheduler",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "923f6771-fd48-4444-be8c-bd3c027f0543",
+      "name": "Schedule - Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1dfd5501-ef2e-4a13-af4f-8e11c69d1abc",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "0e8a9e3d-8150-449e-99f7-558a45869e7f",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "a42ad4d9-2bc9-4e4c-a331-aaa4622d98e3",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "50d538d4-0805-4cb6-8f93-8fbc392e632d",
+              "name": "AI_CALL_SCORE_THRESHOLD",
+              "value": 65,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "ed7c28c8-eeb2-4a67-aa33-6fdad8119737",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "follow_up_tasks",
+        "returnAll": false,
+        "limit": 50,
+        "orderBy": "due_at.asc",
+        "filterType": "string",
+        "filterString": "={{ 'status=eq.open&due_at=lte.' + encodeURIComponent(new Date().toISOString()) }}"
+      },
+      "id": "1e56509e-edf0-4ab2-bcdf-901fd08d5a7d",
+      "name": "Load Due Follow Ups",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        500,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $json.lead_id }}"
+      },
+      "id": "e66bc091-83ea-48c4-9d96-f8f99414d404",
+      "name": "Load Lead For Task",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst task = $(\"Load Due Follow Ups\").first().json;\nconst lead = $input.first().json || {};\nconst threshold = Number($(\"Set Config\").first().json.AI_CALL_SCORE_THRESHOLD || 65);\nconst hasWindow = lead.whatsapp_window_expires_at && new Date(lead.whatsapp_window_expires_at) > new Date();\nconst shouldCall = !hasWindow && Number(lead.score || 0) >= threshold;\nconst shouldSendWhatsapp = hasWindow && !lead.opt_out;\nreturn [{ json: {\n  ...task,\n  lead,\n  should_call: shouldCall,\n  should_send_whatsapp: shouldSendWhatsapp,\n  task_patch: {\n    status: \"attempted\",\n    attempt_count: Number(task.attempt_count || 0) + 1,\n    attempted_at: new Date().toISOString(),\n    updated_at: new Date().toISOString()\n  }\n}}];\n"
+      },
+      "id": "cd1fef56-f19b-4a4b-96ac-1ebe8eb2848f",
+      "name": "Decide Follow Up Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "72915b85-9e4e-45a4-a740-11044081838a",
+              "leftValue": "={{ $json.should_call }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1833b18a-0aee-4c2a-a442-096873344ceb",
+      "name": "Queue Call?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.N8N_PUBLIC_BASE_URL + '/webhook/internal/bolna-call-trigger' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-internal-token",
+              "value": "={{ $('Set Config').first().json.INTERNAL_WORKFLOW_TOKEN }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { tenant_id: $json.tenant_id, lead_id: $json.lead_id, reason: 'no_reply_followup', context: $json } }}"
+      },
+      "id": "043f1669-e508-41e7-aa74-5de2cdcd8bf4",
+      "name": "Queue AI Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3f5ab213-506e-4892-b789-297111166dff",
+              "leftValue": "={{ $json.should_send_whatsapp }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "06e2d081-009e-43d6-bc92-c49e31db2a6f",
+      "name": "Send WhatsApp?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.N8N_PUBLIC_BASE_URL + '/webhook/internal/send-whatsapp' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-internal-token",
+              "value": "={{ $('Set Config').first().json.INTERNAL_WORKFLOW_TOKEN }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { tenant_id: $json.tenant_id, lead_id: $json.lead_id, to: $json.lead.phone, type: 'text', text: 'Just checking in. Would you like me to help book a visit or appointment?' } }}"
+      },
+      "id": "9eecc7a9-8bbe-4b24-a097-6fa8d2536080",
+      "name": "Send Follow Up WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Decide Follow Up Action').first().json.task_patch;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "0aef09b4-6a3e-4542-a6d1-8109fc91d5f6",
+      "name": "Prepare Task Patch After Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "follow_up_tasks",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Decide Follow Up Action').first().json.id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "66d10b4b-659f-43d8-bb1e-4a1b3991720e",
+      "name": "Update Follow Up Task After Call",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        -180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Decide Follow Up Action').first().json.task_patch;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "41137969-086d-45a7-b644-c2d3d13670bb",
+      "name": "Prepare Task Patch After WhatsApp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "follow_up_tasks",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Decide Follow Up Action').first().json.id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "35bc7598-9998-4ce2-a15d-97840b416428",
+      "name": "Update Follow Up Task After WhatsApp",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule - Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Load Due Follow Ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Due Follow Ups": {
+      "main": [
+        [
+          {
+            "node": "Load Lead For Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Lead For Task": {
+      "main": [
+        [
+          {
+            "node": "Decide Follow Up Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Follow Up Action": {
+      "main": [
+        [
+          {
+            "node": "Queue Call?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Call?": {
+      "main": [
+        [
+          {
+            "node": "Queue AI Call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue AI Call": {
+      "main": [
+        [
+          {
+            "node": "Prepare Task Patch After Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Task Patch After Call": {
+      "main": [
+        [
+          {
+            "node": "Update Follow Up Task After Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp?": {
+      "main": [
+        [
+          {
+            "node": "Send Follow Up WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow Up WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Prepare Task Patch After WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Task Patch After WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Update Follow Up Task After WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "6f623a15-d9ef-4644-90ed-72ad52194e61",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Scheduled follow-up workflow that decides between AI call and WhatsApp follow-up, then updates the task in Supabase."
+  },
+  "tags": []
+}

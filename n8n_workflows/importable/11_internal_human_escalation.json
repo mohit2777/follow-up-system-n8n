@@ -1,0 +1,463 @@
+{
+  "name": "Human: Escalation Router",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "internal/human-escalation",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "5d379a00-ac43-48ae-9982-8e4efbcf1343",
+      "name": "Webhook - Internal Human Escalation",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b62e3be2-55c4-4ebd-a151-a8b8ca54afd5",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "94325360-e0fa-4a71-b1cc-143bba0ffb01",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "0cbdbd99-aaa0-4c5f-a6b4-e7d0eead219c",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "08a3c89f-159a-4fbd-8920-61a99cece05f",
+              "name": "HUMAN_ALERT_WEBHOOK_URL",
+              "value": "replace_me",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "f2e89f2c-6c7b-4843-9182-a56f5227548e",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tenant_id",
+              "type": "string"
+            },
+            {
+              "name": "lead_id",
+              "type": "string"
+            },
+            {
+              "name": "reason",
+              "type": "string"
+            },
+            {
+              "name": "priority",
+              "type": "string"
+            },
+            {
+              "name": "context",
+              "type": "object"
+            },
+            {
+              "name": "pause_ai",
+              "type": "boolean"
+            },
+            {
+              "name": "assigned_user_id",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "aa60470b-83d2-4566-8fed-080e7b8e75f6",
+      "name": "When Called By Agent Tool",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        180
+      ],
+      "notes": "Typed input contract for agent toolWorkflow and Execute Workflow callers."
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json; const body = input.body || input; return [{ json: body }];"
+      },
+      "id": "3923958b-e4ce-4247-b7ca-7b198e30e2da",
+      "name": "Normalize Escalation Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Normalize Escalation Request').first().json.lead_id }}"
+      },
+      "id": "e9256be5-9034-4c7a-a809-622dd7629e4a",
+      "name": "Load Lead",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "lead_memory",
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": "",
+        "filterType": "string",
+        "filterString": "={{ 'lead_id=eq.' + $('Normalize Escalation Request').first().json.lead_id }}"
+      },
+      "id": "a35895eb-ed62-42ba-8fe2-6ec99718d001",
+      "name": "Load Memory",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst req = $(\"Normalize Escalation Request\").first().json;\nconst lead = $(\"Load Lead\").first().json || {};\nconst memory = $(\"Load Memory\").first().json || {};\nreturn [{ json: {\n  tenant_id: req.tenant_id,\n  lead_id: req.lead_id,\n  pause_ai: req.pause_ai !== false,\n  alert_payload: { lead, memory, reason: req.reason, priority: req.priority || \"high\", context: req.context || {} },\n  escalation_row: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    reason: req.reason || \"AI escalation\",\n    priority: req.priority || \"high\",\n    status: \"open\",\n    assigned_user_id: req.assigned_user_id || null,\n    payload: { lead, memory, context: req.context || {} },\n    created_at: new Date().toISOString(),\n    updated_at: new Date().toISOString()\n  }\n}}];\n"
+      },
+      "id": "20fbe3f8-4c5a-44d4-997b-bc44e41256ce",
+      "name": "Build Escalation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Escalation').first().json.escalation_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "d7210102-bb90-4fa5-8aff-8b668e17214b",
+      "name": "Prepare Escalation Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "escalations",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "6f93a94d-3ed9-4f9d-a62d-2e02de31be18",
+      "name": "Create Escalation",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -140
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const x = $('Build Escalation').first().json; return [{ json: Object.assign({ ai_paused: x.pause_ai, updated_at: new Date().toISOString() }, x.pause_ai ? { status: \"Human Takeover\" } : {}) }];"
+      },
+      "id": "f280b917-2ea4-47d7-86ea-f7bb2ff36c73",
+      "name": "Prepare Lead Pause Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "leads",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Build Escalation').first().json.lead_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "b7eae0e1-8dc7-4f87-b65c-2d22b8cc2833",
+      "name": "Pause Lead AI",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        60
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.HUMAN_ALERT_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Build Escalation').first().json.alert_payload }}"
+      },
+      "id": "d2144fb4-b4d3-4ea8-8a73-55401e01fbf2",
+      "name": "Notify Human Team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        -40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, escalation_created: true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "28997998-2211-4ad8-be5d-a9bca489a8b7",
+      "name": "Respond Escalation",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2060,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Internal Human Escalation": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Called By Agent Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Escalation Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Escalation Request": {
+      "main": [
+        [
+          {
+            "node": "Load Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Memory": {
+      "main": [
+        [
+          {
+            "node": "Build Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Escalation": {
+      "main": [
+        [
+          {
+            "node": "Prepare Escalation Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Lead Pause Patch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Escalation Row": {
+      "main": [
+        [
+          {
+            "node": "Create Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Pause Patch": {
+      "main": [
+        [
+          {
+            "node": "Pause Lead AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause Lead AI": {
+      "main": [
+        [
+          {
+            "node": "Notify Human Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Human Team": {
+      "main": [
+        [
+          {
+            "node": "Respond Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "6b506d46-c3e4-4baf-9327-8fbbbc0288e2",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Creates an escalation, pauses AI if needed, and alerts the human team."
+  },
+  "tags": []
+}

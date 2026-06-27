@@ -1,0 +1,209 @@
+{
+  "name": "Error: Capture Workflow Failure",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d5bc58d0-c877-41d0-ae63-98c9e0671f19",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eda8af97-ddad-4c48-a098-b52d54b2af41",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "7ea56e90-722a-4ba0-b833-c629987a7745",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "268bf2cf-8be4-479d-8621-d8e3b2a8a7dc",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "aa3bf1b6-c7a4-41c6-b4b8-6e0c08f74311",
+              "name": "ERROR_ALERT_WEBHOOK_URL",
+              "value": "replace_me_optional",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "336497e2-6713-4a17-b66e-06ec6f2fb233",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst e = $input.first().json;\nreturn [{ json: {\n  tenant_id: \"system\",\n  event_type: \"workflow.error\",\n  provider: \"n8n\",\n  provider_event_id: e.execution?.id || `error:${Date.now()}`,\n  payload: e,\n  occurred_at: new Date().toISOString(),\n  processed_at: new Date().toISOString(),\n  status: \"error\"\n}}];\n"
+      },
+      "id": "d976aafe-678a-4c0c-801a-6a101b0cbff8",
+      "name": "Normalize Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Normalize Error').first().json;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "a220ec78-5e18-4454-8d2a-c257aef01fcb",
+      "name": "Prepare Error Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "316a900d-a509-4ef1-81ce-869dd87052ef",
+      "name": "Create Error Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.ERROR_ALERT_WEBHOOK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Normalize Error').first().json }}"
+      },
+      "id": "8ce2e527-a3ac-4493-98d5-a571c409f389",
+      "name": "Notify Error Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "continueOnFail": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Error": {
+      "main": [
+        [
+          {
+            "node": "Prepare Error Event Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Error Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Error Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Error Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "bc304899-3a53-40bd-b79d-969e4db6b5b0",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Catch-all error workflow. Assign it manually as Error Workflow where needed."
+  },
+  "tags": []
+}

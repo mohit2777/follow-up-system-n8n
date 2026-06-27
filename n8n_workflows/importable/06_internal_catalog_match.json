@@ -1,0 +1,313 @@
+{
+  "name": "Catalog: Match Offers",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "internal/catalog-match",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "2c0e25b2-fee4-4f99-81d1-4168e418146f",
+      "name": "Webhook - Internal Catalog Match",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9abf7c3b-70a3-462d-a15b-42d3b2ab249f",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "1d6860cc-a19c-4636-866f-b8f2eb1a427d",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "2e529263-014c-4b78-8f50-6e40d48912a8",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "bd8c091a-46fd-446a-a5e7-f5d878dd129e",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tenant_id",
+              "type": "string"
+            },
+            {
+              "name": "lead_id",
+              "type": "string"
+            },
+            {
+              "name": "requirements",
+              "type": "object"
+            },
+            {
+              "name": "context",
+              "type": "object"
+            },
+            {
+              "name": "limit",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "id": "f237637c-a467-4727-94ea-a3694bfd2948",
+      "name": "When Called By Agent Tool",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        180
+      ],
+      "notes": "Typed input contract for agent toolWorkflow and Execute Workflow callers."
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json; const body = input.body || input; return [{ json: body }];"
+      },
+      "id": "36a48d41-227f-4dec-8b26-a9b545eb475d",
+      "name": "Normalize Catalog Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "catalog_items",
+        "returnAll": false,
+        "limit": 100,
+        "orderBy": "priority.desc",
+        "filterType": "string",
+        "filterString": "={{ 'tenant_id=eq.' + $('Normalize Catalog Request').first().json.tenant_id + '&active=eq.true' }}"
+      },
+      "id": "8348cd67-a34f-4ffc-b4b4-9f8b8aa3cf15",
+      "name": "Load Catalog Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst req = $(\"Normalize Catalog Request\").first().json;\nconst items = $(\"Load Catalog Items\").all().map(i => i.json);\nconst terms = JSON.stringify(req.requirements || req.context || \"\").toLowerCase();\nconst ranked = items.map(item => {\n  const haystack = JSON.stringify(item).toLowerCase();\n  let score = 0;\n  for (const word of terms.split(/\\W+/).filter(w => w.length > 2)) if (haystack.includes(word)) score += 1;\n  return { ...item, match_score: score };\n}).sort((a,b) => b.match_score - a.match_score).slice(0, req.limit || 3);\nreturn [{ json: { tenant_id: req.tenant_id, lead_id: req.lead_id, recommendations: ranked, requirements: req.requirements || req.context || {} } }];\n"
+      },
+      "id": "f5e311c5-14ca-4f35-bf9b-62752b4fc8d9",
+      "name": "Match Catalog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const x = $json; return [{ json: { tenant_id: x.tenant_id, lead_id: x.lead_id, event_type: \"catalog.recommendation.generated\", payload: x, occurred_at: new Date().toISOString(), processed_at: new Date().toISOString(), status: \"processed\" } }];"
+      },
+      "id": "fefa3932-52f9-45f7-b53b-a517c08b5d56",
+      "name": "Prepare Recommendation Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "b2af9218-68d0-4d90-8557-ccdee0591e94",
+      "name": "Create Recommendation Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Match Catalog').first().json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "97d9158a-17a4-428f-b34f-c4ad323a36ce",
+      "name": "Respond Recommendations",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Internal Catalog Match": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Called By Agent Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Catalog Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Catalog Request": {
+      "main": [
+        [
+          {
+            "node": "Load Catalog Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Catalog Items": {
+      "main": [
+        [
+          {
+            "node": "Match Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Catalog": {
+      "main": [
+        [
+          {
+            "node": "Prepare Recommendation Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Recommendation Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Recommendation Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Recommendation Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "2e23cbd4-8473-4f0f-a5c1-fc510ff1e47d",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Matches active catalog items for a lead and stores the recommendation event."
+  },
+  "tags": []
+}

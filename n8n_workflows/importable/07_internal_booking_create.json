@@ -1,0 +1,386 @@
+{
+  "name": "Booking: Create Appointment or Site Visit",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "internal/booking-create",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4726d6f5-e665-4eb9-bedc-a713fd95cb3a",
+      "name": "Webhook - Internal Booking Create",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "df1de309-46d9-4c9f-b92e-3bfafc59f5e5",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "cb5ee0c6-5421-427b-8574-e63e9c24a43c",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "2dfb307a-6de6-40a1-8053-e19ec21870d8",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "ad496430-adec-4286-bf06-d411c2358d8e",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "tenant_id",
+              "type": "string"
+            },
+            {
+              "name": "lead_id",
+              "type": "string"
+            },
+            {
+              "name": "booking_type",
+              "type": "string"
+            },
+            {
+              "name": "catalog_item_id",
+              "type": "string"
+            },
+            {
+              "name": "staff_user_id",
+              "type": "string"
+            },
+            {
+              "name": "branch_or_location",
+              "type": "string"
+            },
+            {
+              "name": "starts_at",
+              "type": "string"
+            },
+            {
+              "name": "ends_at",
+              "type": "string"
+            },
+            {
+              "name": "notes",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "b6165a91-0f29-4bb2-ac5f-ef91d702c91d",
+      "name": "When Called By Agent Tool",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        180
+      ],
+      "notes": "Typed input contract for agent toolWorkflow and Execute Workflow callers."
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || input;\nconst startsAt = body.starts_at || body.start_time || body.site_visit_at;\nreturn [{ json: { ...body, booking_row: {\n  tenant_id: body.tenant_id,\n  lead_id: body.lead_id,\n  booking_type: body.booking_type || \"site_visit\",\n  catalog_item_id: body.catalog_item_id || null,\n  staff_user_id: body.staff_user_id || null,\n  branch_or_location: body.branch_or_location || body.location || null,\n  starts_at: startsAt,\n  ends_at: body.ends_at || null,\n  status: \"booked\",\n  confirmation_sent: false,\n  reminder_sent: false,\n  notes: body.notes || null,\n  created_at: new Date().toISOString(),\n  updated_at: new Date().toISOString()\n}} }];\n"
+      },
+      "id": "96e165e0-8ff4-40a1-87f0-4b0f55e63fce",
+      "name": "Normalize Booking Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Normalize Booking Request').first().json.booking_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "6bd4720d-5914-4aba-aeb7-3730fdff1380",
+      "name": "Prepare Booking Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "bookings",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "d1e74644-7e6f-4157-95a9-c852bb80ef4b",
+      "name": "Create Booking",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { status: \"Booked\", next_best_action: \"Send reminder and ensure attendance\", updated_at: new Date().toISOString() } }];"
+      },
+      "id": "22ef75fd-e903-4b9f-8f0c-4d784d63109f",
+      "name": "Prepare Lead Booked Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "leads",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Normalize Booking Request').first().json.lead_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "5a2d40ae-587c-481c-8458-b51a1b34bd0f",
+      "name": "Mark Lead Booked",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { tenant_id: $('Normalize Booking Request').first().json.tenant_id, lead_id: $('Normalize Booking Request').first().json.lead_id, event_type: \"booking.confirmed\", payload: { request: $('Normalize Booking Request').first().json, booking: $('Create Booking').first().json }, occurred_at: new Date().toISOString(), processed_at: new Date().toISOString(), status: \"processed\" } }];"
+      },
+      "id": "54f1a05b-deff-4e37-b1f3-887582e221d2",
+      "name": "Prepare Booking Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "9d9dbf80-177e-4ad1-8e73-25339f5c37cc",
+      "name": "Create Booking Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, booking: $('Create Booking').first().json } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "4a2899b7-1597-4ebe-a617-237a7e0f4273",
+      "name": "Respond Booking",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Internal Booking Create": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Called By Agent Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Booking Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Booking Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Booking Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Booking Row": {
+      "main": [
+        [
+          {
+            "node": "Create Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Booking": {
+      "main": [
+        [
+          {
+            "node": "Prepare Lead Booked Patch",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Booking Event Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Booked Patch": {
+      "main": [
+        [
+          {
+            "node": "Mark Lead Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Booking Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Booking Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Booking Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "42338de0-104c-490b-bcfd-802049df682f",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Creates appointments/site visits and marks the lead booked using native Supabase nodes."
+  },
+  "tags": []
+}

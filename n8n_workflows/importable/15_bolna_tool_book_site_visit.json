@@ -1,0 +1,530 @@
+{
+  "name": "Voice Tool: Book Site Visit From Call",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "bolna/tools/book-site-visit",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c5a11420-2deb-4690-8aeb-8c6dba24e6c0",
+      "name": "Webhook - Bolna Booking Tool",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e053192b-b069-4aed-bc18-6403d384a6bc",
+              "name": "N8N_PUBLIC_BASE_URL",
+              "value": "https://n8n.leveromate.me",
+              "type": "string"
+            },
+            {
+              "id": "f532a152-37af-4446-81d4-edaa8ac3b346",
+              "name": "INTERNAL_WORKFLOW_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            },
+            {
+              "id": "68e32e95-9966-4e57-88e7-883e1684bceb",
+              "name": "SUPABASE_CREDENTIAL_NOTE",
+              "value": "Attach native Supabase credential to every Supabase node",
+              "type": "string"
+            },
+            {
+              "id": "2b7b7424-42be-4538-bd6f-94f09a889fb1",
+              "name": "BOLNA_TOOL_TOKEN",
+              "value": "replace_me",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "fda64bf7-5963-4908-a42a-098cf49be75f",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst body = input.body || input;\nconst headers = input.headers || {};\nconst config = $(\"Set Config\").first().json;\nconst suppliedToken = headers[\"x-internal-token\"] || headers[\"X-Internal-Token\"] || headers.authorization?.replace(/^Bearer\\s+/i, \"\") || body.internal_token || \"\";\nconst expectedToken = String(config.BOLNA_TOOL_TOKEN || config.INTERNAL_WORKFLOW_TOKEN || \"\").trim();\nconst enforceToken = expectedToken && ![\"replace_me\", \"replace_me_optional\"].includes(expectedToken);\nconst userData = body.user_data || body.userData || body.metadata?.user_data || {};\nconst params = body.parameters || body.arguments || body;\nconst tenantId = params.tenant_id || body.tenant_id || userData.tenant_id || \"default_tenant\";\nconst leadId = params.lead_id || body.lead_id || userData.lead_id || null;\nconst startsAt = params.starts_at || params.site_visit_at || params.appointment_at || [params.date, params.time].filter(Boolean).join(\" \");\nconst branch = params.branch_or_location || params.location || params.project_name || \"\";\nconst readyToBook = Boolean(leadId && startsAt && (params.confirmed === true || params.confirmed === \"true\" || params.lead_confirmed === true || params.lead_confirmed === \"true\"));\nreturn [{ json: {\n  authorized: !enforceToken || suppliedToken === expectedToken,\n  ready_to_book: readyToBook,\n  tenant_id: tenantId,\n  lead_id: leadId,\n  booking_type: params.booking_type || \"site_visit\",\n  catalog_item_id: params.catalog_item_id || null,\n  project_name: params.project_name || \"\",\n  branch_or_location: branch || null,\n  starts_at: startsAt || null,\n  ends_at: params.ends_at || null,\n  notes: params.notes || params.summary || \"Booked by Bolna voice AI during live call\",\n  call_sid: params.call_sid || body.call_sid || userData.call_sid || \"\",\n  execution_id: params.execution_id || body.execution_id || userData.execution_id || \"\",\n  customer_name: params.customer_name || userData.customer_name || \"\",\n  customer_phone: params.customer_phone || userData.customer_phone || body.customer_phone || \"\",\n  raw_payload: body\n}}];\n"
+      },
+      "id": "375a5ed0-65c9-4291-856e-661e0c77d431",
+      "name": "Normalize Voice Booking Tool Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9810dc95-3453-4a8a-93ef-7c802f0d8d5d",
+              "leftValue": "={{ $json.authorized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b7680a9b-37c6-4b83-9876-31ea28951f0c",
+      "name": "Authorized Voice Booking Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: 'unauthorized' } }}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "51a22295-145e-4432-8fd0-730d37f63121",
+      "name": "Respond Unauthorized Booking Tool",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c323687d-623c-4c27-8a83-76d4c4a2d9ee",
+              "leftValue": "={{ $json.ready_to_book }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "96012330-c963-46b2-901a-3c3e116e0885",
+      "name": "Ready To Book Site Visit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1020,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: 'missing_confirmed_slot', message: 'Ask the lead to confirm the exact visit date/time before booking.' } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "2f83d60c-7239-484c-b8d3-985898817cbd",
+      "name": "Respond Missing Booking Confirmation",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $('Normalize Voice Booking Tool Request').first().json; return [{ json: { tenant_id: req.tenant_id, lead_id: req.lead_id, booking_type: req.booking_type, catalog_item_id: req.catalog_item_id, branch_or_location: req.branch_or_location, starts_at: req.starts_at, ends_at: req.ends_at, status: \"booked\", confirmation_sent: false, reminder_sent: false, notes: [req.notes, req.project_name ? \"Project: \" + req.project_name : \"\", req.call_sid ? \"Bolna call_sid: \" + req.call_sid : \"\"].filter(Boolean).join(\"\\n\"), created_at: new Date().toISOString(), updated_at: new Date().toISOString() } }];"
+      },
+      "id": "2015355c-f544-4d2c-a37e-73b51274cf5c",
+      "name": "Prepare Voice Booking Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "bookings",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "24dbd257-924c-4ea5-b882-25bd4ffb69c6",
+      "name": "Create Voice Site Visit Booking",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -180
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { status: \"Booked\", next_best_action: \"Send WhatsApp confirmation and consultant reminder for booked site visit\", updated_at: new Date().toISOString() } }];"
+      },
+      "id": "9923fc9e-23af-411a-9453-2a805d97a9e9",
+      "name": "Prepare Voice Lead Booked Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "tableId": "leads",
+        "filterType": "string",
+        "filterString": "={{ 'id=eq.' + $('Normalize Voice Booking Tool Request').first().json.lead_id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "83f1c91f-e521-4666-bfbb-97d360b54df4",
+      "name": "Mark Voice Lead Booked",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        -300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "alwaysOutputData": true,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst req = $(\"Normalize Voice Booking Tool Request\").first().json;\nconst booking = $(\"Create Voice Site Visit Booking\").first().json || {};\nconst when = req.starts_at || \"the confirmed slot\";\nconst where = req.branch_or_location || req.project_name || \"the selected project\";\nconst confirmationText = `Your site visit is booked for ${when} at ${where}. The team will also share the confirmation on WhatsApp.`;\nconst response = {\n  ok: true,\n  tenant_id: req.tenant_id,\n  lead_id: req.lead_id,\n  booking_id: booking.id || \"\",\n  booking,\n  confirmation_text: confirmationText,\n  whatsapp_followup_required: true\n};\nreturn [{ json: {\n  ...response,\n  event_row: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    event_type: \"voice.booking.created\",\n    provider: \"bolna\",\n    provider_event_id: req.execution_id || req.call_sid || `bolna-booking:${Date.now()}`,\n    payload: { request: req, response },\n    occurred_at: new Date().toISOString(),\n    processed_at: new Date().toISOString(),\n    status: \"processed\"\n  },\n  memory_update: {\n    tenant_id: req.tenant_id,\n    lead_id: req.lead_id,\n    summary: `Voice AI booked a site visit for ${when} at ${where}.`,\n    structured_json: { voice_booking: { booking_id: booking.id || \"\", starts_at: req.starts_at, location: where, call_sid: req.call_sid } },\n    next_best_action: \"Send WhatsApp confirmation and ensure consultant follows up before the visit.\",\n    updated_by: \"voice_ai\"\n  }\n}}];\n"
+      },
+      "id": "052cbc67-b060-4446-9dc0-304d9b15b275",
+      "name": "Build Voice Booking Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst source = $('Build Voice Booking Response').first().json.event_row;\nconst row = {};\nfor (const [key, value] of Object.entries(source || {})) {\n  if (value !== undefined) row[key] = value;\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "1c26c6a2-13ad-4d91-9fe2-5492ada4dbf2",
+      "name": "Prepare Voice Booking Event Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "events",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": ""
+      },
+      "id": "8f2abdbc-4e4e-4a0e-8bb8-4a63c4938fd2",
+      "name": "Create Voice Booking Event",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Attach your n8n Supabase credential before activation. Native Supabase nodes cannot read credentials from Set Config.",
+      "credentials": {
+        "supabaseApi": {
+          "id": "pqRxJ87OZA5h2QNL",
+          "name": "new n8n follow up latest"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Set Config').first().json.N8N_PUBLIC_BASE_URL + '/webhook/internal/memory-update' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-internal-token",
+              "value": "={{ $('Set Config').first().json.INTERNAL_WORKFLOW_TOKEN }}"
+            }
+          ]
+        },
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Build Voice Booking Response').first().json.memory_update }}"
+      },
+      "id": "2004bfbf-b94f-4cb9-82d1-083c6329e0a9",
+      "name": "Update Memory From Voice Booking",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        -260
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: $('Build Voice Booking Response').first().json.ok, tenant_id: $('Build Voice Booking Response').first().json.tenant_id, lead_id: $('Build Voice Booking Response').first().json.lead_id, booking_id: $('Build Voice Booking Response').first().json.booking_id, booking: $('Build Voice Booking Response').first().json.booking, confirmation_text: $('Build Voice Booking Response').first().json.confirmation_text, whatsapp_followup_required: $('Build Voice Booking Response').first().json.whatsapp_followup_required } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "01e53f16-488e-44a4-81f7-b62dcee93ec3",
+      "name": "Respond Voice Booking Confirmed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        -80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Bolna Booking Tool": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Voice Booking Tool Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Voice Booking Tool Request": {
+      "main": [
+        [
+          {
+            "node": "Authorized Voice Booking Tool?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorized Voice Booking Tool?": {
+      "main": [
+        [
+          {
+            "node": "Ready To Book Site Visit?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Unauthorized Booking Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready To Book Site Visit?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Voice Booking Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Missing Booking Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Booking Row": {
+      "main": [
+        [
+          {
+            "node": "Create Voice Site Visit Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Voice Site Visit Booking": {
+      "main": [
+        [
+          {
+            "node": "Prepare Voice Lead Booked Patch",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Voice Booking Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Lead Booked Patch": {
+      "main": [
+        [
+          {
+            "node": "Mark Voice Lead Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Voice Booking Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare Voice Booking Event Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update Memory From Voice Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Booking Event Row": {
+      "main": [
+        [
+          {
+            "node": "Create Voice Booking Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Voice Booking Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Voice Booking Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "796a4d1a-692d-411a-987d-d86947b3f577",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Bolna live custom-function endpoint that writes a confirmed site visit/appointment to Supabase before returning call-safe confirmation text."
+  },
+  "tags": []
+}
